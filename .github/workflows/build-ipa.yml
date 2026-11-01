@@ -21,8 +21,9 @@ jobs:
           xcodebuild -project CcuMonitor.xcodeproj -target CcuMonitor -configuration Release \
             -sdk iphoneos SYMROOT="$PWD/build" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            build | tee build.log | grep -E "error:|warning: .*(deprecated)?|BUILD" || true
-          test -d build/Release-iphoneos/CcuMonitor.app
+            build > build.log 2>&1 || { grep -E "error:" build.log | sort -u; tail -5 build.log; exit 1; }
+          grep -q "BUILD SUCCEEDED" build.log
+          grep -E "warning:" build.log | grep -v "/Library/Developer" | sort -u | head -50 || true
 
       - name: Package IPA
         run: |

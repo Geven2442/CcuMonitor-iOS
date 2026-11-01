@@ -70,7 +70,7 @@ private struct TachFace: View, Animatable {
                 return p
             }
             func point(_ radius: CGFloat, _ deg: Double) -> CGPoint {
-                let a = deg * .pi / 180
+                let a = CGFloat(deg * .pi / 180)
                 return CGPoint(x: c.x + radius * cos(a), y: c.y + radius * sin(a))
             }
             func angle(_ value: Double) -> Double { TachFace.start + TachFace.sweepDeg * value / TachFace.maxRpm }
@@ -272,7 +272,7 @@ extension LeanGauge {
             return p
         }
         func pt(_ radius: CGFloat, _ deg: Double) -> CGPoint {
-            let a = (270 + deg) * .pi / 180
+            let a = CGFloat((270 + deg) * .pi / 180)
             return CGPoint(x: c.x + radius * cos(a), y: c.y + radius * sin(a))
         }
         ctx.stroke(arc(-60, 120), with: .color(Palette.track), lineWidth: w)
@@ -300,7 +300,7 @@ extension LeanGauge {
         }
         func maxMark(_ deg: Double) {
             let d = Swift.max(-60, Swift.min(60, deg))
-            let a = (270 + d) * .pi / 180
+            let a = CGFloat((270 + d) * .pi / 180)
             let s = r * 0.06
             let out = r + w * 0.6 + s
             let px = -sin(a), py = cos(a)
