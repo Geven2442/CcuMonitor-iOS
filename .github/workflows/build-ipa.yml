@@ -6,6 +6,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: macos-15
@@ -35,6 +38,14 @@ jobs:
         with:
           name: CcuMonitor-ipa
           path: CcuMonitor.ipa
+
+      - name: Publish as the "latest" release (easy to download)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag 2>/dev/null || true
+          gh release create latest CcuMonitor.ipa --title "CcuMonitor (build ${{ github.run_number }})" \
+            --notes "Unsigned IPA for Sideloadly / AltStore. Commit ${{ github.sha }}." --target "${{ github.sha }}"
 
       - uses: actions/upload-artifact@v4
         if: always()
