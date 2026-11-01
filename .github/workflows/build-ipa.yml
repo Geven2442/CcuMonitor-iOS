@@ -1,0 +1,42 @@
+# Builds an unsigned CcuMonitor.ipa on GitHub's Mac machines (no Mac needed).
+# Install it on an iPhone with Sideloadly / AltStore / SideStore, which sign it with your own Apple ID.
+name: Build IPA
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Build (unsigned)
+        run: |
+          set -o pipefail
+          xcodebuild -project CcuMonitor.xcodeproj -target CcuMonitor -configuration Release \
+            -sdk iphoneos SYMROOT="$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build | tee build.log | grep -E "error:|warning: .*(deprecated)?|BUILD" || true
+          test -d build/Release-iphoneos/CcuMonitor.app
+
+      - name: Package IPA
+        run: |
+          mkdir -p Payload
+          cp -R build/Release-iphoneos/CcuMonitor.app Payload/
+          zip -qry CcuMonitor.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CcuMonitor-ipa
+          path: CcuMonitor.ipa
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-log
+          path: build.log
