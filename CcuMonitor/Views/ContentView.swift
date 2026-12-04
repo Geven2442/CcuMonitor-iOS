@@ -22,6 +22,10 @@ struct ContentView: View {
                             .tabItem { Label("車況", systemImage: "wrench.and.screwdriver") }.tag(1)
                         page { TripsView() }
                             .tabItem { Label("紀錄", systemImage: "list.bullet.rectangle") }.tag(2)
+                        ChatView()
+                            .toolbarBackground(Color(hex: 0x0E1117), for: .tabBar)
+                            .toolbarBackground(.visible, for: .tabBar)
+                            .tabItem { Label("AI 助理", systemImage: "bubble.left.and.text.bubble.right") }.tag(4)
                         page { SettingsView() }
                             .tabItem { Label("設定", systemImage: "gearshape") }.tag(3)
                     }

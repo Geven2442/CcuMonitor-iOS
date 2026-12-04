@@ -37,6 +37,7 @@ struct SettingsView: View {
             alertCard
             displayCard
             throttleCard
+            aiCard
             updateCard
             helpCard
             logCard
@@ -61,6 +62,39 @@ struct SettingsView: View {
         }
         .onChange(of: m.heartbeat) { _, _ in
             if calibrating && Date() >= calibrationEnds { finishCalibration() }
+        }
+    }
+
+    // MARK: AI
+
+    @State private var editingKey = false
+    @State private var keyInput = ""
+    @State private var hasKey = Keychain.get() != nil
+
+    private var aiCard: some View {
+        Card {
+            SectionLabel(text: "AI")
+            Text("手機本機模型：" + (AiService.localUnavailableReason.map { "不能用（\($0)）" } ?? "可以用（Apple Intelligence）"))
+                .font(.system(size: 14)).foregroundColor(Palette.text).padding(.top, 6)
+                .fixedSize(horizontal: false, vertical: true)
+            Text("Gemini API 金鑰：" + (hasKey ? "已設定（只存在這支手機）" : "未設定"))
+                .font(.system(size: 14)).foregroundColor(Palette.text).padding(.top, 4)
+            Button(hasKey ? "更換或刪除金鑰" : "設定 Gemini API 金鑰") { editingKey = true }
+                .buttonStyle(PillButtonStyle(primary: false)).padding(.top, 8)
+            Text("先用手機本機模型；不能用時才問你要不要用自己的 Gemini 金鑰，送出前會給你看內容。")
+                .font(.system(size: 12)).foregroundColor(Palette.faint).padding(.top, 8)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .alert("Gemini API 金鑰", isPresented: $editingKey) {
+            SecureField("貼上金鑰", text: $keyInput)
+            Button("儲存") {
+                Keychain.set(keyInput.trimmingCharacters(in: .whitespacesAndNewlines)); keyInput = ""
+                hasKey = Keychain.get() != nil
+            }
+            Button("刪除金鑰", role: .destructive) { Keychain.set(nil); hasKey = false }
+            Button("取消", role: .cancel) { keyInput = "" }
+        } message: {
+            Text("到 aistudio.google.com 建立。只存在這支手機，只會送給 Google。")
         }
     }
 
