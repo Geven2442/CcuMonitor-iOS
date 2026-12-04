@@ -25,6 +25,10 @@ struct SettingsView: View {
     @State private var newName = ""
     @State private var showLog = false
     @State private var toast: String?
+    @State private var update: UpdateInfo?
+    @State private var checking = false
+    @AppStorage("ota_auto") private var otaAuto = true
+    @AppStorage("ota_last") private var otaLast = 0.0
 
     var body: some View {
         VStack(spacing: 12) {
@@ -33,8 +37,12 @@ struct SettingsView: View {
             alertCard
             displayCard
             throttleCard
+            updateCard
             helpCard
             logCard
+        }
+        .task {
+            if otaAuto && Date().timeIntervalSince1970 - otaLast > 20 * 3600 { await checkUpdate(manual: false) }
         }
         .alert("車輛名稱", isPresented: $renaming) {
             TextField("例如 MT-15、R15M", text: $newName)
@@ -54,6 +62,77 @@ struct SettingsView: View {
         .onChange(of: m.heartbeat) { _, _ in
             if calibrating && Date() >= calibrationEnds { finishCalibration() }
         }
+    }
+
+    // MARK: 雲端更新 (via SideStore)
+
+    struct UpdateInfo { let version: String; let build: Int; let notes: String }
+
+    static let sourceURL = "https://github.com/Geven2442/CcuMonitor-iOS/releases/download/latest/source.json"
+    static let releasePage = "https://github.com/Geven2442/CcuMonitor-iOS/releases/latest"
+
+    private var installedVersion: String {
+        let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?"
+        let b = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?"
+        return "\(v)（\(b)）"
+    }
+
+    /// Reads the SideStore source this app is published in; only the version list is fetched, nothing is sent.
+    private func checkUpdate(manual: Bool) async {
+        checking = true
+        defer { checking = false }
+        do {
+            guard let url = URL(string: SettingsView.sourceURL) else { return }
+            let (data, resp) = try await URLSession.shared.data(from: url)
+            guard (resp as? HTTPURLResponse)?.statusCode == 200,
+                  let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let apps = root["apps"] as? [[String: Any]], let app = apps.first,
+                  let versions = app["versions"] as? [[String: Any]], let v = versions.first else {
+                if manual { toast = "還沒有發布任何版本" }
+                return
+            }
+            otaLast = Date().timeIntervalSince1970
+            let build = Int(v["buildVersion"] as? String ?? "") ?? 0
+            let mine = Int(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "") ?? 0
+            if build > mine {
+                update = UpdateInfo(version: v["version"] as? String ?? "", build: build,
+                                    notes: v["localizedDescription"] as? String ?? "")
+            } else {
+                update = nil
+                if manual { toast = "已經是最新版 \(installedVersion)" }
+            }
+        } catch {
+            if manual { toast = "檢查失敗：\(error.localizedDescription)" }
+        }
+    }
+
+    private var updateCard: some View {
+        Card {
+            SectionLabel(text: "更新")
+            if let u = update {
+                Text("有新版 \(u.version)（\(u.build)）").font(.system(size: 15, weight: .semibold))
+                    .foregroundColor(Palette.accent).padding(.top, 6)
+                if !u.notes.isEmpty {
+                    Text(u.notes).font(.system(size: 12)).foregroundColor(Palette.dim)
+                        .fixedSize(horizontal: false, vertical: true).padding(.top, 4)
+                }
+                Text("打開 SideStore → 我的 App，按 CCU 監控旁的「更新」。").font(.system(size: 12))
+                    .foregroundColor(Palette.dim).padding(.top, 4)
+                if let sideStore = URL(string: "sidestore://") {
+                    Button("打開 SideStore") { UIApplication.shared.open(sideStore) }
+                        .buttonStyle(PillButtonStyle(primary: true)).padding(.top, 8)
+                }
+            }
+            Toggle("自動檢查雲端更新（每天一次）", isOn: $otaAuto).toggleStyle(.switch).padding(.top, 8)
+            Button(checking ? "檢查中…" : "檢查更新（目前 \(installedVersion)）") {
+                Task { await checkUpdate(manual: true) }
+            }
+            .buttonStyle(PillButtonStyle(primary: false)).disabled(checking).padding(.top, 8)
+            Text("在 SideStore 加入來源 \(SettingsView.sourceURL) 就會自動收到更新。只讀取版本清單，不送出任何資料。")
+                .font(.system(size: 12)).foregroundColor(Palette.faint).padding(.top, 8)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .tint(Palette.accent)
     }
 
     // MARK: cards

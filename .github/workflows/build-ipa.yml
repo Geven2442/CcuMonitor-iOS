@@ -24,6 +24,7 @@ jobs:
           xcodebuild -project CcuMonitor.xcodeproj -target CcuMonitor -configuration Release \
             -sdk iphoneos SYMROOT="$PWD/build" \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            MARKETING_VERSION=1.0 CURRENT_PROJECT_VERSION=${{ github.run_number }} \
             build > build.log 2>&1 || { grep -E "error:" build.log | sort -u; tail -5 build.log; exit 1; }
           grep -q "BUILD SUCCEEDED" build.log
           grep -E "warning:" build.log | grep -v "/Library/Developer" | sort -u | head -50 || true
@@ -33,6 +34,41 @@ jobs:
           mkdir -p Payload
           cp -R build/Release-iphoneos/CcuMonitor.app Payload/
           zip -qry CcuMonitor.ipa Payload
+
+      - name: Write the SideStore / AltStore source (in-app and SideStore updates read it)
+        run: |
+          python3 - <<'PY'
+          import json, os, datetime
+          build = os.environ["GITHUB_RUN_NUMBER"]
+          repo = os.environ["GITHUB_REPOSITORY"]
+          src = {
+            "name": "CCU 監控",
+            "identifier": "tw.ccumonitor.ios.source",
+            "sourceURL": f"https://github.com/{repo}/releases/download/latest/source.json",
+            "apps": [{
+              "name": "CCU 監控",
+              "bundleIdentifier": "tw.ccumonitor.ios",
+              "developerName": "Geven2442",
+              "subtitle": "和 YamahaMotorOn 同時使用的 Yamaha CCU 車況儀表",
+              "localizedDescription": "讀取 Yamaha Y-Connect CCU 的電壓、水溫、轉速、暖車進度，不搶 YamahaMotorOn 的連線。",
+              "iconURL": f"https://raw.githubusercontent.com/{repo}/main/CcuMonitor/Assets.xcassets/AppIcon.appiconset/AppIcon.png",
+              "tintColor": "0A84FF",
+              "versions": [{
+                "version": "1.0",
+                "buildVersion": build,
+                "date": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                "localizedDescription": f"1.0（build {build}）",
+                "downloadURL": f"https://github.com/{repo}/releases/download/latest/CcuMonitor.ipa",
+                "size": os.path.getsize("CcuMonitor.ipa"),
+                "minOSVersion": "17.0"
+              }],
+              "appPermissions": {"entitlements": [], "privacy": {
+                "NSBluetoothAlwaysUsageDescription": "加入 YamahaMotorOn 已建立的藍牙連線，讀取車況。"}}
+            }],
+            "news": []
+          }
+          json.dump(src, open("source.json", "w"), ensure_ascii=False, indent=2)
+          PY
 
       - uses: actions/upload-artifact@v4
         with:
@@ -44,7 +80,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete latest --yes --cleanup-tag 2>/dev/null || true
-          gh release create latest CcuMonitor.ipa --title "CcuMonitor (build ${{ github.run_number }})" \
+          gh release create latest CcuMonitor.ipa source.json --title "CCU 監控 1.0 (build ${{ github.run_number }})" \
             --notes "Unsigned IPA for Sideloadly / AltStore. Commit ${{ github.sha }}." --target "${{ github.sha }}"
 
       - uses: actions/upload-artifact@v4
